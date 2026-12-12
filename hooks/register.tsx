@@ -589,28 +589,31 @@ export const register: Register = on => {
                       onPress={() => saveAnswer($, item.id, recommended(item, columns))}
                     />
                   )}
-                  <Button
-                    key={`edit-${item.id}`}
-                    label="✎ 직접"
-                    dimColor
-                    onPress={async () => {
-                      await update($, view, (cur): View => {
-                        if (cur.editing === item.id) return cur
-                        const answers = kept(cur, item.id)
-                        const old = answers[item.id]
-                        const draft = old === undefined || old.startsWith(RECOMMEND) ? '' : old
+                  {/* 넘기기 at the row's far end, away from the ✎ 직접 it was pressed for. */}
+                  <Box key={`tools-${item.id}`} flexDirection="row" justifyContent="space-between">
+                    <Button
+                      key={`edit-${item.id}`}
+                      label="✎ 직접"
+                      dimColor
+                      onPress={async () => {
+                        await update($, view, (cur): View => {
+                          if (cur.editing === item.id) return cur
+                          const answers = kept(cur, item.id)
+                          const old = answers[item.id]
+                          const draft = old === undefined || old.startsWith(RECOMMEND) ? '' : old
 
-                        return { ...cur, answers, editing: item.id, draft }
-                      })
-                      await focusOn($, `answer-${item.id}`)
-                    }}
-                  />
-                  <Button
-                    key={`skip-${item.id}`}
-                    label="넘기기"
-                    dimColor
-                    onPress={() => update($, view, (cur): View => without(cur, [item.id]))}
-                  />
+                          return { ...cur, answers, editing: item.id, draft }
+                        })
+                        await focusOn($, `answer-${item.id}`)
+                      }}
+                    />
+                    <Button
+                      key={`skip-${item.id}`}
+                      label="넘기기"
+                      dimColor
+                      onPress={() => update($, view, (cur): View => without(cur, [item.id]))}
+                    />
+                  </Box>
                 </Box>
                 {Input && v.editing === item.id && (
                   <Input
@@ -662,25 +665,29 @@ export const register: Register = on => {
               onSubmit={value => answerWith(false, value)}
             />
           )}
-          <Box flexDirection="row">
-            {canFill && !isComplete && (
-              <Button
-                key="send-all"
-                variant="primary"
-                label={answered === 0 ? '모두 추천대로 보내기' : '나머지는 추천대로 보내기'}
-                onPress={() => answerWith(true, v.note)}
-              />
-            )}
-            {answered > 0 && (
-              <Button
-                key="send-picked"
-                variant="primary"
-                label={isComplete ? '보내기' : '고른 것만 보내기'}
-                onPress={() => answerWith(false, v.note)}
-              />
-            )}
+          {/* One button a row with a blank row between, 모두 지우기 last at the far
+              end: a press that slips a row lands on nothing. */}
+          {answered > 0 && (
+            <Button
+              key="send-picked"
+              variant="primary"
+              label={isComplete ? '보내기' : '고른 것만 보내기'}
+              onPress={() => answerWith(false, v.note)}
+            />
+          )}
+          {answered > 0 && canFill && !isComplete && <Text> </Text>}
+          {canFill && !isComplete && (
+            <Button
+              key="send-all"
+              variant="primary"
+              label={answered === 0 ? '모두 추천대로 보내기' : '나머지는 추천대로 보내기'}
+              onPress={() => answerWith(true, v.note)}
+            />
+          )}
+          <Text> </Text>
+          <Box key="clear-row" flexDirection="row" justifyContent="flex-end">
+            <Button key="clear-all" label="모두 지우기" dimColor onPress={() => update($, view, (): View => EMPTY_VIEW)} />
           </Box>
-          <Button key="clear-all" label="모두 지우기" dimColor onPress={() => update($, view, (): View => EMPTY_VIEW)} />
         </Box>
       )
     }

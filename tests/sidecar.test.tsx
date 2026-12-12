@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import type { Engine, Mounted } from 'claude-code/testing'
+import type { Engine, FoundElement, Mounted } from 'claude-code/testing'
 
 import { parseChoices, parseNumbered, parseQuestions } from '../hooks/parse'
 import { cells, fit } from '../hooks/width'
@@ -836,6 +836,36 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.press({ key: 'skip-plain' })
     expect(await ui.find({ key: 'fold-choices' })).toBeUndefined()
     expect(sent).toEqual([])
+    await ui.unmount()
+  })
+
+  test(`넘기기 and 모두 지우기 sit apart from the buttons pressed next to them (${surface})`, async ($, on) => {
+    host(on)
+    await answer($, ASKED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const keysIn = (element: FoundElement | undefined) =>
+      (element?.children ?? []).map(child => (child as { props?: { key?: string } }).props?.key)
+    // The send area as drawn, a blank row as "빈 줄".
+    const sends = async () => {
+      const all = (await ui.findAll({})).map(element => element.key ?? (element.text.trim() === '' ? '빈 줄' : element.type))
+      const from = all.findIndex(key => key === 'send-picked' || key === 'send-all')
+
+      return all.slice(from, all.indexOf('clear-all') + 1)
+    }
+
+    // 넘기기 shares ✎ 직접's row, pushed to its far end.
+    const tools = await ui.find({ key: 'tools-Q2' })
+    expect(tools?.props).toMatchObject({ flexDirection: 'row', justifyContent: 'space-between' })
+    expect(keysIn(tools)).toEqual(['edit-Q2', 'skip-Q2'])
+
+    await ui.press({ key: 'pick-Q3-b' })
+    expect(await sends()).toEqual(['send-picked', '빈 줄', 'send-all', '빈 줄', 'clear-row', 'clear-all'])
+    expect((await ui.find({ key: 'clear-row' }))?.props).toMatchObject({ flexDirection: 'row', justifyContent: 'flex-end' })
+
+    // One send button left: no blank row stands for the other.
+    await ui.press({ key: 'ok-Q1' })
+    await ui.press({ key: 'ok-Q2' })
+    expect(await sends()).toEqual(['send-picked', '빈 줄', 'clear-row', 'clear-all'])
     await ui.unmount()
   })
 
