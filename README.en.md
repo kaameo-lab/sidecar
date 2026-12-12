@@ -45,6 +45,16 @@ Update with `claude plugin update sidecar@kaameo-lab`, remove with `claude plugi
 
 **Requirements**: checked with Claude Code 2.1.312. Mods are an early access feature of Claude Code, so their API may change between versions. Tracking changed files needs git (without it, only files changed by the Edit and Write tools are counted).
 
+### Getting updates
+
+New versions show up under [Releases](https://github.com/kaameo-lab/sidecar/releases). Auto-update is off by default for a marketplace you added yourself, such as kaameo-lab. Turn it on once for kaameo-lab under **Marketplaces** in `/plugin`: Claude Code then fetches a new version within ten minutes of your first message in a session, and loads it on the next launch or `/reload-plugins`. To update right away:
+
+```sh
+claude plugin update sidecar@kaameo-lab
+```
+
+then run `/reload-plugins` inside Claude Code.
+
 ## What you see
 
 <!-- Full screen: docs/media/docked-session.png -->
@@ -162,7 +172,7 @@ claude plugin validate .
 npx -p typescript@5.6.3 tsc --noEmit -p .
 ```
 
-Rules and structure are in [CLAUDE.md](CLAUDE.md). Bugs and suggestions go to [GitHub Issues](https://github.com/kaameo-lab/sidecar/issues).
+GitHub Actions runs the tests and validation on pull requests and on main, and when a pull request that raises the version is merged into main, it tags that version and makes its Release. Rules and structure are in [CLAUDE.md](CLAUDE.md). Bugs and suggestions go to [GitHub Issues](https://github.com/kaameo-lab/sidecar/issues).
 
 ## License
 

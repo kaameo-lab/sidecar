@@ -43,6 +43,16 @@ claude --plugin-dir ./sidecar
 
 **사전 요구사항**: Claude Code 2.1.312에서 확인했습니다. mod는 Claude Code의 early access 기능이라 API가 버전마다 바뀔 수 있습니다. 바뀐 파일 추적에는 git이 필요합니다(없으면 Edit·Write 도구로 바뀐 파일만 셉니다).
 
+### 업데이트 받기
+
+새 버전은 [Releases](https://github.com/kaameo-lab/sidecar/releases)에 올라옵니다. kaameo-lab처럼 직접 추가한 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있습니다. `/plugin`의 **Marketplaces**에서 kaameo-lab의 자동 업데이트를 한 번 켜 두면, 세션에서 첫 메시지를 보낸 뒤 10분 안에 새 버전을 받아 두고 다음 실행이나 `/reload-plugins` 때 적용합니다. 바로 받으려면:
+
+```sh
+claude plugin update sidecar@kaameo-lab
+```
+
+그다음 Claude Code 안에서 `/reload-plugins`를 실행합니다.
+
 ## 보이는 것
 
 <!-- 전체 화면: docs/media/docked-session.png -->
@@ -160,7 +170,7 @@ claude plugin validate .
 npx -p typescript@5.6.3 tsc --noEmit -p .
 ```
 
-규칙과 구조는 [CLAUDE.md](CLAUDE.md)에 있습니다. 버그와 제안은 [GitHub Issues](https://github.com/kaameo-lab/sidecar/issues)로 받습니다.
+PR과 main에서 GitHub Actions가 테스트와 검증을 돌리고, 버전을 올린 PR이 main에 병합되면 태그와 Release를 만듭니다. 규칙과 구조는 [CLAUDE.md](CLAUDE.md)에 있습니다. 버그와 제안은 [GitHub Issues](https://github.com/kaameo-lab/sidecar/issues)로 받습니다.
 
 ## 라이선스
 

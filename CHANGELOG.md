@@ -5,6 +5,12 @@
 ### 바뀜
 - 잘못 누르기 쉬운 버튼을 떼어 놓았습니다. 질문의 `넘기기`는 `✎ 직접`과 같은 줄의 오른쪽 끝에 있습니다. 보내기 버튼은 한 줄에 하나씩, 사이에 빈 줄을 두고 놓입니다. `모두 지우기`는 그 아래 빈 줄 다음, 오른쪽 끝에 있습니다. ([#33](https://github.com/kaameo-lab/sidecar/issues/33))
 
+### 문서
+- README에 업데이트 받는 법을 적었습니다. kaameo-lab은 자동 업데이트가 기본으로 꺼져 있어, `/plugin`의 Marketplaces에서 켜야 새 버전이 저절로 옵니다. ([#34](https://github.com/kaameo-lab/sidecar/issues/34))
+
+### 개발
+- 버전을 올린 PR이 main에 병합되면 GitHub Actions가 태그와 Release를 만듭니다. PR마다 테스트와 검증을 돌리고, `hooks/`나 `types/`를 바꾸고도 버전을 그대로 두면 경고합니다. ([#34](https://github.com/kaameo-lab/sidecar/issues/34))
+
 ## 0.6.0 — 2026-11-19
 
 ### 바뀜
