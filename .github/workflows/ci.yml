@@ -1,0 +1,67 @@
+# Pull requests: tests, validation and a look at the version.
+# main (a squash merge): the same, then the release of a version not yet
+# tagged. Installed copies update only when the version changes, so a merge
+# that keeps the version releases nothing.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  DISABLE_AUTOUPDATER: 1
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+
+jobs:
+  test:
+    name: 테스트와 검증
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Claude Code 설치
+        run: npm install --global @anthropic-ai/claude-code
+      - name: 검증
+        run: claude plugin validate .
+      - name: 테스트
+        run: claude plugin test .
+      - name: 버전 확인
+        if: github.event_name == 'pull_request'
+        run: .github/scripts/version-check.sh "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
+  release:
+    name: 태그와 Release
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Claude Code 설치
+        run: npm install --global @anthropic-ai/claude-code
+      - name: 태그와 Release
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          .github/scripts/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
