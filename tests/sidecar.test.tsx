@@ -70,6 +70,10 @@ const turn = async ($: Engine, turnId: string, text: string, said: string) => {
   await $.turn.complete({ answer: said, durationMs: 1, isAborted: false, turnId, reason: 'answer' })
 }
 
+// The key of a question's own field: each opening draws it under a new one.
+const field = async (ui: Pick<Mounted, 'findAll'>, id: string) =>
+  (await ui.findAll({ type: 'Input' })).map(element => element.key).find(key => key?.startsWith(`answer-${id}-`)) ?? `answer-${id}`
+
 const GRILL = [
   '로그인 흐름을 먼저 정해야 해요.',
   '',
@@ -410,7 +414,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     await ui.press({ key: 'ok-Q1' })
     await ui.press({ key: 'edit-Q2' })
-    await ui.input({ key: 'answer-Q2', text: '합의 항목만 적자' })
+    await ui.input({ key: await field(ui, 'Q2'), text: '합의 항목만 적자' })
     expect(sent).toEqual([])
     expect((await ui.find({ type: 'Text', text: /^Q1 ✓/ }))?.text).toBe('Q1 ✓  Q2 ✎  Q3 –')
     expect((await ui.find({ key: 'send-picked' }))?.props.label).toBe('고른 것만 보내기')
@@ -444,15 +448,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const order = async () => (await ui.findAll({})).map(element => element.key).filter(key => key !== undefined)
 
-    expect(await ui.find({ key: 'answer-Q2' })).toBeUndefined()
+    expect(await ui.find({ key: await field(ui, 'Q2') })).toBeUndefined()
     await ui.press({ key: 'edit-Q2' })
     const keys = await order()
+    const opened = await field(ui, 'Q2')
     // Between Q2's buttons and Q3's.
-    expect(keys.indexOf('answer-Q2')).toBeGreaterThan(keys.indexOf('edit-Q2'))
-    expect(keys.indexOf('answer-Q2')).toBeLessThan(keys.indexOf('pick-Q3-a'))
+    expect(keys.indexOf(opened)).toBeGreaterThan(keys.indexOf('edit-Q2'))
+    expect(keys.indexOf(opened)).toBeLessThan(keys.indexOf('pick-Q3-a'))
 
-    await ui.input({ key: 'answer-Q2', text: '합의 항목만 적자' })
-    expect(await ui.find({ key: 'answer-Q2' })).toBeUndefined()
+    await ui.input({ key: await field(ui, 'Q2'), text: '합의 항목만 적자' })
+    expect(await ui.find({ key: await field(ui, 'Q2') })).toBeUndefined()
     await ui.press({ key: 'pick-Q3-b' })
     await ui.press({ key: 'send-picked' })
     expect(sent).toEqual(['Q2: 합의 항목만 적자\nQ3: b) 로컬에만 둔다'])
@@ -466,22 +471,108 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     // Typed, never Entered, then another question's ✎.
     await ui.press({ key: 'edit-Q2' })
-    await ui.input({ key: 'answer-Q2', text: '합의 항목만', kind: 'change' })
+    await ui.input({ key: await field(ui, 'Q2'), text: '합의 항목만', kind: 'change' })
     await ui.press({ key: 'edit-Q1' })
     expect((await ui.find({ type: 'Text', text: /^Q1 –  Q2/ }))?.text).toBe('Q1 –  Q2 ✎  Q3 –')
     // Back again, it is still there.
     await ui.press({ key: 'edit-Q2' })
-    expect((await ui.find({ key: 'answer-Q2' }))?.props.value).toBe('합의 항목만')
+    expect((await ui.find({ key: await field(ui, 'Q2') }))?.props.value).toBe('합의 항목만')
 
     // Typed into Q1, then another question's option.
     await ui.press({ key: 'edit-Q1' })
-    await ui.input({ key: 'answer-Q1', text: '새 브랜치로', kind: 'change' })
+    await ui.input({ key: await field(ui, 'Q1'), text: '새 브랜치로', kind: 'change' })
     await ui.press({ key: 'pick-Q3-b' })
     // Typed into Q1 again and sent without Enter.
     await ui.press({ key: 'edit-Q1' })
-    await ui.input({ key: 'answer-Q1', text: '새 브랜치로 옮긴다', kind: 'change' })
+    await ui.input({ key: await field(ui, 'Q1'), text: '새 브랜치로 옮긴다', kind: 'change' })
     await ui.press({ key: 'send-picked' })
     expect(sent).toEqual([['Q1: 새 브랜치로 옮긴다', 'Q2: 합의 항목만', 'Q3: b) 로컬에만 둔다'].join('\n')])
+    await ui.unmount()
+  })
+
+  test(`a saved answer opens again to be added to (${surface})`, async ($, on) => {
+    const sent = host(on)
+    await answer($, ASKED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const label = async () => (await ui.find({ key: 'edit-Q2' }))?.props.label
+
+    expect(await label()).toBe('✎ 직접')
+    await ui.press({ key: 'edit-Q2' })
+    const first = await field(ui, 'Q2')
+    await ui.input({ key: first, text: '합의 항목만' })
+    expect(await label()).toBe('✎ 수정')
+
+    // The terminal empties a field on Enter and draws the same value under the
+    // same key as that emptied field: only a new key shows the saved answer.
+    await ui.press({ key: 'edit-Q2' })
+    const second = await field(ui, 'Q2')
+    expect(second).not.toBe(first)
+    expect((await ui.find({ key: second }))?.props.value).toBe('합의 항목만')
+    // Pressed again while open, it is the same field.
+    await ui.press({ key: 'edit-Q2' })
+    expect(await field(ui, 'Q2')).toBe(second)
+
+    await ui.input({ key: second, text: '합의 항목만, 날짜도' })
+    await ui.press({ key: 'send-picked' })
+    expect(sent).toEqual(['Q2: 합의 항목만, 날짜도'])
+
+    // Cleared and asked again, no field takes a key used before.
+    await answer($, ASKED)
+    await ui.press({ key: 'clear-all' })
+    await answer($, ASKED)
+    await ui.press({ key: 'edit-Q2' })
+    expect([first, second]).not.toContain(await field(ui, 'Q2'))
+    await ui.input({ key: await field(ui, 'Q2'), text: '지울 답' })
+    await ui.press({ key: 'edit-Q2' })
+    await ui.input({ key: await field(ui, 'Q2'), text: '' })
+    expect(await label()).toBe('✎ 직접')
+    await ui.unmount()
+  })
+
+  test(`an answer opening with 추천대로 is kept and added to like any other (${surface})`, async ($, on) => {
+    const sent = host(on)
+    await answer($, ASKED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const status = async () => (await ui.find({ type: 'Text', text: /^Q1 .  Q2/ }))?.text
+    const value = async (id: string) => (await ui.find({ key: await field(ui, id) }))?.props.value
+    const taken = '추천대로 (예. 새 이슈 하나로 묶습니다.)'
+
+    // Written by the person, it is their own answer.
+    await ui.press({ key: 'edit-Q2' })
+    await ui.input({ key: await field(ui, 'Q2'), text: '추천대로 하되 로그는 남긴다' })
+    expect(await status()).toBe('Q1 –  Q2 ✎  Q3 –')
+    await ui.press({ key: 'edit-Q2' })
+    expect(await value('Q2')).toBe('추천대로 하되 로그는 남긴다')
+
+    // Taken with the button, it opens filled too, and stays ✓ until changed.
+    await ui.press({ key: 'ok-Q1' })
+    await ui.press({ key: 'edit-Q1' })
+    expect(await value('Q1')).toBe(taken)
+    await ui.input({ key: await field(ui, 'Q1'), text: taken })
+    expect(await status()).toBe('Q1 ✓  Q2 ✎  Q3 –')
+    await ui.press({ key: 'edit-Q1' })
+    await ui.input({ key: await field(ui, 'Q1'), text: `${taken} 라벨도 붙인다` })
+    expect(await status()).toBe('Q1 ✎  Q2 ✎  Q3 –')
+    await ui.press({ key: 'send-picked' })
+    expect(sent).toEqual([`Q1: ${taken} 라벨도 붙인다\nQ2: 추천대로 하되 로그는 남긴다`])
+    await ui.unmount()
+  })
+
+  test(`a blank row parts the questions (${surface})`, async ($, on) => {
+    host(on)
+    await answer($, ASKED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    const list = await ui.find({ key: 'questions' })
+    expect(list?.props).toMatchObject({ flexDirection: 'column', gap: 1 })
+    expect(list?.children?.length).toBe(3)
+
+    // Plain options under them stand a blank row off 모두 지우기.
+    await turn($, 't2', '다음', GRILL)
+    const all = (await ui.findAll({})).filter(element => element.type !== 'Box')
+    const title = all.findIndex(element => element.text.startsWith('Q. '))
+    expect(all[title - 1]?.text.trim()).toBe('')
+    expect(all[title - 2]?.key).toBe('clear-all')
     await ui.unmount()
   })
 
@@ -491,7 +582,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
 
     await ui.press({ key: 'edit-Q3' })
-    await ui.input({ key: 'answer-Q3', text: '둘 다', kind: 'change' })
+    await ui.input({ key: await field(ui, 'Q3'), text: '둘 다', kind: 'change' })
     await ui.press({ key: 'pick-Q3-a' })
     await ui.press({ key: 'send-picked' })
     expect(sent).toEqual(['Q3: a) EC2에 둔다'])
@@ -519,7 +610,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     await ui.press({ key: 'pick-Q3-a' })
     await ui.press({ key: 'edit-Q2' })
-    await ui.input({ key: 'answer-Q2', text: '합의 항목만', kind: 'change' })
+    await ui.input({ key: await field(ui, 'Q2'), text: '합의 항목만', kind: 'change' })
     await ui.input({ key: 'free', text: '테스트도 같이' })
     expect(sent).toEqual([['Q2: 합의 항목만', 'Q3: a) EC2에 둔다', '', '테스트도 같이'].join('\n')])
     await ui.unmount()
@@ -573,12 +664,12 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const rows = async (key: string) => (await ui.find({ key }))?.props.rows
 
     await ui.press({ key: 'edit-Q2' })
-    expect(await rows('answer-Q2')).toBe(1)
+    expect(await rows(await field(ui, 'Q2'))).toBe(1)
     // Forty Hangul syllables are eighty cells, past two lines of this pane.
-    await ui.input({ key: 'answer-Q2', text: '가'.repeat(40), kind: 'change' })
-    expect(await rows('answer-Q2')).toBe(3)
-    await ui.input({ key: 'answer-Q2', text: '가'.repeat(300), kind: 'change' })
-    expect(await rows('answer-Q2')).toBe(4)
+    await ui.input({ key: await field(ui, 'Q2'), text: '가'.repeat(40), kind: 'change' })
+    expect(await rows(await field(ui, 'Q2'))).toBe(3)
+    await ui.input({ key: await field(ui, 'Q2'), text: '가'.repeat(300), kind: 'change' })
+    expect(await rows(await field(ui, 'Q2'))).toBe(4)
 
     expect(await rows('free')).toBe(1)
     await ui.input({ key: 'free', text: '나'.repeat(40), kind: 'change' })
@@ -658,9 +749,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     expect(await ui.find({ type: 'Text', text: '1번 이슈 #48' })).toBeDefined()
     await ui.press({ key: 'edit-1번' })
-    await ui.input({ key: 'answer-1번', text: '닫아 주세요' })
+    await ui.input({ key: await field(ui, '1번'), text: '닫아 주세요' })
     await ui.press({ key: 'edit-2번' })
-    await ui.input({ key: 'answer-2번', text: '만들어 주세요' })
+    await ui.input({ key: await field(ui, '2번'), text: '만들어 주세요' })
     await ui.press({ key: 'send-picked' })
     expect(sent).toEqual(['1번: 닫아 주세요\n2번: 만들어 주세요'])
     await ui.unmount()
@@ -1280,7 +1371,7 @@ test('the session saves its pane once more as it ends', async ($, on) => {
   const held = fakeStore(on, 's1')
 
   await $.session.end({ reason: 'prompt_input_exit', sessionId: 's1', resume: { id: 's1' } })
-  expect((held.get('session:s1') as { shape?: string } | undefined)?.shape).toBe('log-2 summary-3 stats-2 folded-4 view-5')
+  expect((held.get('session:s1') as { shape?: string } | undefined)?.shape).toBe('log-2 summary-3 stats-2 folded-4 view-6')
 })
 
 test('the open questions and their picks are saved with the session', async ($, on) => {
@@ -1392,12 +1483,13 @@ const OPEN_VIEW = {
   ],
   answers: { Q1: '추천대로 (예.)' },
   editing: '',
+  opened: 0,
   draft: '',
   note: '',
 }
 
 for (const [how, shape, isBack] of [
-  ['gets its open questions back', 'log-2 summary-3 stats-2 folded-4 view-5', true],
+  ['gets its open questions back', 'log-2 summary-3 stats-2 folded-4 view-6', true],
   ['saved before questions were kept shows none', 'log-2 summary-3 stats-2 folded-4', false],
 ] as const) {
   test(`a resumed session ${how}`, async ($, on) => {
