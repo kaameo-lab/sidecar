@@ -24,6 +24,7 @@ const EMPTY_VIEW: View = {
   items: [],
   answers: {},
   editing: '',
+  opened: 0,
   draft: '',
   note: '',
 }
@@ -45,7 +46,7 @@ const EMPTY_FOLDED: Folded = { choices: false, summary: false, diagram: false, l
 
 // Change a tag when its type's fields change: it declines what an earlier
 // version stored, which outlives a reload.
-const SHAPES = { log: 'log-2', summary: 'summary-3', stats: 'stats-2', folded: 'folded-4', view: 'view-5' } as const
+const SHAPES = { log: 'log-2', summary: 'summary-3', stats: 'stats-2', folded: 'folded-4', view: 'view-6' } as const
 const view = atom({ plugin: 'sidecar', key: 'view' } as const, EMPTY_VIEW, { shape: SHAPES.view })
 const log = atom({ plugin: 'sidecar', key: 'log' } as const, NO_ENTRIES, { shape: SHAPES.log })
 const summary = atom({ plugin: 'sidecar', key: 'summary' } as const, EMPTY_SUMMARY, { shape: SHAPES.summary })
@@ -115,6 +116,10 @@ const compose = (v: View, fillRest: boolean, room: number) =>
     .map(reply => reply.line)
     .join('\n')
 
+// A pane with nothing asked. The count of fields opened goes on, so a key the
+// surface still remembers is not drawn again.
+const emptied = (v: View): View => ({ ...EMPTY_VIEW, opened: v.opened })
+
 // The view with the questions `ids` gone, with their answers and any text
 // left in their own field.
 const without = (v: View, ids: string[]): View => {
@@ -145,7 +150,7 @@ const gather = (v: View, asked: Item[]): View => {
 
 const mark = (item: Item, answer: string | undefined) => {
   if (answer === undefined) return '–'
-  if (answer.startsWith(RECOMMEND)) return '✓'
+  if (answer === RECOMMEND || answer === `${RECOMMEND} (${item.suggestion})`) return '✓'
 
   return item.choices.find(choice => answer === said(choice) || answer === choice.key)?.key ?? '✎'
 }
@@ -198,6 +203,11 @@ const saveAnswer = ($: EngineInterface, id: string, text: string) =>
 
     return { ...v, answers, editing: '', draft: '' }
   })
+
+// A question's own field takes a new key each time it opens. The terminal
+// empties a field on Enter yet remembers the value last drawn under its key,
+// and drawing that same value again would leave the field blank.
+const fieldKey = (id: string, opened: number) => `answer-${id}-${opened}`
 
 type Section = 'choices' | 'summary' | 'diagram' | 'log'
 
@@ -369,7 +379,7 @@ const reset = async ($: EngineInterface) => {
   const now = await $.clock.now()
   epoch += 1
   lastAnswer = ''
-  await update($, view, (): View => EMPTY_VIEW)
+  await update($, view, emptied)
   await update($, log, (): Entry[] => NO_ENTRIES)
   await update($, summary, (): Summary => EMPTY_SUMMARY)
   await update($, stats, (): Stats => ({ ...EMPTY_STATS, startedAt: now }))
@@ -555,80 +565,80 @@ export const register: Register = on => {
 
       return (
         <Box flexDirection="column">
-          {v.items.map(item => {
-            const given = v.answers[item.id]
-            const picks = item.choices.map(choice => fit(pickLabel(item, choice), columns))
-            const hasOk = item.suggestion !== '' && item.pick === ''
+          <Box key="questions" flexDirection="column" gap={1}>
+            {v.items.map(item => {
+              const given = v.answers[item.id]
+              const picks = item.choices.map(choice => fit(pickLabel(item, choice), columns))
+              const hasOk = item.suggestion !== '' && item.pick === ''
 
-            return (
-              <Box flexDirection="column">
-                <Text bold color="claude">
-                  {fit(`${item.id} ${item.title}`, columns + 4)}
-                </Text>
-                {item.suggestion !== '' && <Text color="suggestion">  ➡ {fit(item.suggestion, columns - 4)}</Text>}
-                {given !== undefined && <Text color="success">  → {fit(given, columns - 4)}</Text>}
-                <Box key={`row-${item.id}`} flexDirection="column">
-                  {item.choices.map((choice, index) => {
-                    // A mark cut to fit would show only part of it: no chip then.
-                    const hasChip = choice.key === item.pick && isWhole(pickLabel(item, choice), columns)
+              return (
+                <Box flexDirection="column">
+                  <Text bold color="claude">
+                    {fit(`${item.id} ${item.title}`, columns + 4)}
+                  </Text>
+                  {item.suggestion !== '' && <Text color="suggestion">  ➡ {fit(item.suggestion, columns - 4)}</Text>}
+                  {given !== undefined && <Text color="success">  → {fit(given, columns - 4)}</Text>}
+                  <Box key={`row-${item.id}`} flexDirection="column">
+                    {item.choices.map((choice, index) => {
+                      // A mark cut to fit would show only part of it: no chip then.
+                      const hasChip = choice.key === item.pick && isWhole(pickLabel(item, choice), columns)
 
-                    return (
+                      return (
+                        <Button
+                          key={`pick-${item.id}-${choice.key}`}
+                          label={picks[index]}
+                          onPress={() => saveAnswer($, item.id, picked(item, choice, columns))}
+                        >
+                          {hasChip && [said(choice), <Text color="success">{MARK}</Text>]}
+                        </Button>
+                      )
+                    })}
+                    {hasOk && (
                       <Button
-                        key={`pick-${item.id}-${choice.key}`}
-                        label={picks[index]}
-                        onPress={() => saveAnswer($, item.id, picked(item, choice, columns))}
-                      >
-                        {hasChip && [said(choice), <Text color="success">{MARK}</Text>]}
-                      </Button>
-                    )
-                  })}
-                  {hasOk && (
-                    <Button
-                      key={`ok-${item.id}`}
-                      label={`✓ ${RECOMMEND}`}
-                      onPress={() => saveAnswer($, item.id, recommended(item, columns))}
+                        key={`ok-${item.id}`}
+                        label={`✓ ${RECOMMEND}`}
+                        onPress={() => saveAnswer($, item.id, recommended(item, columns))}
+                      />
+                    )}
+                    {/* 넘기기 at the row's far end, away from the ✎ 직접 it was pressed for. */}
+                    <Box key={`tools-${item.id}`} flexDirection="row" justifyContent="space-between">
+                      <Button
+                        key={`edit-${item.id}`}
+                        label={given === undefined ? '✎ 직접' : '✎ 수정'}
+                        dimColor
+                        onPress={async () => {
+                          const { opened } = await update($, view, (cur): View => {
+                            if (cur.editing === item.id) return cur
+                            const answers = kept(cur, item.id)
+
+                            return { ...cur, answers, editing: item.id, opened: cur.opened + 1, draft: answers[item.id] ?? '' }
+                          })
+                          await focusOn($, fieldKey(item.id, opened))
+                        }}
+                      />
+                      <Button
+                        key={`skip-${item.id}`}
+                        label="넘기기"
+                        dimColor
+                        onPress={() => update($, view, (cur): View => without(cur, [item.id]))}
+                      />
+                    </Box>
+                  </Box>
+                  {Input && v.editing === item.id && (
+                    <Input
+                      key={fieldKey(item.id, v.opened)}
+                      placeholder={`${item.id} 답`}
+                      submitLabel="저장"
+                      rows={rowsFor(v.draft, fieldRoom('저장'))}
+                      value={v.draft}
+                      onInput={value => update($, view, cur => ({ ...cur, draft: value }))}
+                      onSubmit={value => saveAnswer($, item.id, value)}
                     />
                   )}
-                  {/* 넘기기 at the row's far end, away from the ✎ 직접 it was pressed for. */}
-                  <Box key={`tools-${item.id}`} flexDirection="row" justifyContent="space-between">
-                    <Button
-                      key={`edit-${item.id}`}
-                      label="✎ 직접"
-                      dimColor
-                      onPress={async () => {
-                        await update($, view, (cur): View => {
-                          if (cur.editing === item.id) return cur
-                          const answers = kept(cur, item.id)
-                          const old = answers[item.id]
-                          const draft = old === undefined || old.startsWith(RECOMMEND) ? '' : old
-
-                          return { ...cur, answers, editing: item.id, draft }
-                        })
-                        await focusOn($, `answer-${item.id}`)
-                      }}
-                    />
-                    <Button
-                      key={`skip-${item.id}`}
-                      label="넘기기"
-                      dimColor
-                      onPress={() => update($, view, (cur): View => without(cur, [item.id]))}
-                    />
-                  </Box>
                 </Box>
-                {Input && v.editing === item.id && (
-                  <Input
-                    key={`answer-${item.id}`}
-                    placeholder={`${item.id} 답`}
-                    submitLabel="저장"
-                    rows={rowsFor(v.draft, fieldRoom('저장'))}
-                    value={v.draft}
-                    onInput={value => update($, view, cur => ({ ...cur, draft: value }))}
-                    onSubmit={value => saveAnswer($, item.id, value)}
-                  />
-                )}
-              </Box>
-            )
-          })}
+              )
+            })}
+          </Box>
           {/* The send area: what goes out, how far the answers are, a note, the buttons. */}
           <Text dimColor>
             {'╌'.repeat(Math.max(8, body))}
@@ -686,7 +696,7 @@ export const register: Register = on => {
           )}
           <Text> </Text>
           <Box key="clear-row" flexDirection="row" justifyContent="flex-end">
-            <Button key="clear-all" label="모두 지우기" dimColor onPress={() => update($, view, (): View => EMPTY_VIEW)} />
+            <Button key="clear-all" label="모두 지우기" dimColor onPress={() => update($, view, emptied)} />
           </Box>
         </Box>
       )
@@ -767,6 +777,7 @@ export const register: Register = on => {
           <Box flexDirection="column">
             {heading('choices', '선택지')}
             {!f.choices && v.items.length > 0 && questions()}
+            {!f.choices && v.items.length > 0 && v.choices.length > 0 && <Text> </Text>}
             {!f.choices && v.choices.length > 0 && letters()}
             {rule}
           </Box>

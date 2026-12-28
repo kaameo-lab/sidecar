@@ -17,6 +17,8 @@ export type View = {
   answers: Record<string, string>
   // The item whose own field is open, or ''.
   editing: string
+  // How many such fields have been opened: each is drawn under a key of its own.
+  opened: number
   // What that field holds, not yet its answer.
   draft: string
   // The bottom field: a note sent under the answers (with plain options alone,
