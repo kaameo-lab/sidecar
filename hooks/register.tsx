@@ -211,9 +211,24 @@ const fieldKey = (id: string, opened: number) => `answer-${id}-${opened}`
 
 type Section = 'choices' | 'summary' | 'diagram' | 'log'
 
-// Moves the keys onto a field the pane draws, once it is drawn; a pane that
-// does not hold the keys refuses, and that is fine.
-const focusOn = ($: EngineInterface, key: string) => $.ui.focus({ requestId: PANE, key }).catch(() => undefined)
+// Moves the keys onto a field the pane draws. A pane that does not hold them
+// refuses, as after a mouse press from the prompt: it asks for them first,
+// which the surface grants over an empty prompt only. Kept there by text the
+// person has begun, they are told to click, lest the answer go to the prompt.
+const moveTo = async ($: EngineInterface, key: string) => {
+  try {
+    return (await $.ui.focus({ requestId: PANE, key })).deny === undefined
+  } catch {
+    return false
+  }
+}
+
+const focusOn = async ($: EngineInterface, key: string) => {
+  if (await moveTo($, key)) return
+  await $.ui.open({ id: PANE, title: TITLE, focus: true }).catch(() => undefined)
+  if (await moveTo($, key)) return
+  $.ui.toast('입력창을 한 번 누르면 쓸 수 있어요.')
+}
 
 const fold = ($: EngineInterface, part: Section) =>
   update($, folded, (f): Folded => ({ ...f, [part]: !f[part] }))

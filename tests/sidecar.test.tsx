@@ -558,6 +558,34 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.unmount()
   })
 
+  test(`a ✎ refused the keys asks for them, and says to click when refused again (${surface})`, async ($, on) => {
+    mock.clock(on, { now: NOW })
+    on('turn.start', (_, e) => ({ turnId: e.turnId }))
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    const opens: unknown[] = []
+    on('ui.open', (_, e) => {
+      opens.push(e.focus)
+      return { value: { isPlaced: true } }
+    })
+    const toasts: unknown[] = []
+    on('ui.toast', (_, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    await answer($, ASKED)
+    const ui = await $.ui.mount({ ...PANE, surface })
+    // An answer opens the pane without the keys: only a press asks for them.
+    expect(opens).toEqual([undefined])
+
+    // The test's surface holds no keys, so it refuses each move.
+    await ui.press({ key: 'edit-Q2' })
+    expect(opens).toEqual([undefined, true])
+    expect(toasts).toEqual(['입력창을 한 번 누르면 쓸 수 있어요.'])
+    await ui.press({ key: 'pick-Q3-a' })
+    expect(opens.length).toBe(2)
+    await ui.unmount()
+  })
+
   test(`a blank row parts the questions (${surface})`, async ($, on) => {
     host(on)
     await answer($, ASKED)
