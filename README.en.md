@@ -105,6 +105,7 @@ A question stays until you send it from sidecar. An answer that asks nothing (a 
 | Finds the changed files | Runs `git`, and nothing else, with `$.process.run`: only the five commands [below](#commands-it-runs). Their output goes only into the pane and the store below. It does not change the work tree, the index or the stash list. |
 | Saves and restores the pane | Per session, the log (last 30 rows), the summary, the changed files, and the questions not yet answered with the answers picked for them, in a store of sidecar's own inside the Claude Code settings folder. Only the latest 20 sessions are kept. The session id (`$.session.id`) is used only as this store's key (`session:<id>`). |
 | Sends answers | With `$.prompt.submit`, only when you press a button. What it sends is what the preview box shows: the options picked or answers typed, and the note added. It never adds the session id, the file list, the log or the summary. |
+| Moves focus to a field | With `$.ui.focus` and `$.ui.open` (`focus`), only when you press a `✎` button. Text you have begun in the prompt keeps the focus there, and `$.ui.toast` says so. |
 
 Model calls go out through the Claude Code account you are using, and no other network requests are made. git, too, runs only on this computer. `claude plugin validate .` shows exactly what it hooks and calls.
 
